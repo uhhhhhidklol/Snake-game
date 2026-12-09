@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#071509">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Snake">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Snake</title>
+<style>
+:root{color-scheme:dark;--green:#39e75f;--bg:#061009}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:system-ui,-apple-system,sans-serif;touch-action:none}
+body{display:flex;justify-content:center;align-items:center;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+.app{width:min(100%,520px);display:flex;flex-direction:column;gap:14px}
+header{display:flex;justify-content:space-between;align-items:center;color:#dfffe5;font-weight:800;letter-spacing:.08em}
+h1{font-size:clamp(24px,7vw,34px);margin:0;color:var(--green);letter-spacing:.12em}
+.stats{display:flex;gap:16px;font-size:14px}
+.stat span{color:var(--green);font-variant-numeric:tabular-nums}
+.board-wrap{position:relative;border:3px solid var(--green);border-radius:12px;padding:7px;background:#020603;box-shadow:0 0 22px #39e75f22}
+canvas{display:block;width:100%;aspect-ratio:1/1;border-radius:5px}
+.overlay{position:absolute;inset:7px;display:flex;align-items:center;justify-content:center;background:#020603c9;border-radius:5px;text-align:center;padding:20px}
+.overlay.hidden{display:none}
+.panel{max-width:290px}
+.panel h2{color:var(--green);font-size:28px;margin:0 0 8px}
+.panel p{color:#d4e8d8;line-height:1.45;margin:0 0 18px}
+button{border:0;border-radius:12px;background:var(--green);color:#041008;font-size:17px;font-weight:850;padding:13px 22px;min-height:48px}
+button:active{transform:scale(.96)}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,54px);gap:8px;width:min(250px,75%);margin:0 auto}
+.controls button{padding:0;font-size:24px;background:#15351d;color:#dfffe5;border:1px solid #39e75f66}
+.controls .up{grid-column:2;grid-row:1}.controls .left{grid-column:1;grid-row:2}.controls .down{grid-column:2;grid-row:2}.controls .right{grid-column:3;grid-row:2}
+.hint{text-align:center;color:#8da994;font-size:12px;margin:0}
+</style>
+</head>
+<body>
+<main class="app">
+<header><h1>SNAKE</h1><div class="stats"><div>SCORE <span id="score">0</span></div><div>BEST <span id="best">0</span></div></div></header>
+<div class="board-wrap">
+<canvas id="game" width="480" height="480" aria-label="Snake game board"></canvas>
+<div class="overlay" id="overlay"><div class="panel"><h2 id="message">SNAKE</h2><p id="submessage">Eat the apples. Don't hit the walls or yourself.</p><button id="start">PLAY</button></div></div>
+</div>
+<div class="controls" aria-label="Direction controls">
+<button class="up" data-dir="up" aria-label="Up">▲</button>
+<button class="left" data-dir="left" aria-label="Left">◀</button>
+<button class="down" data-dir="down" aria-label="Down">▼</button>
+<button class="right" data-dir="right" aria-label="Right">▶</button>
+</div>
+<p class="hint">Swipe on the board or use the arrow buttons</p>
+</main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const N=20,C=24,scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+const overlay=document.getElementById('overlay'),message=document.getElementById('message'),submessage=document.getElementById('submessage'),startBtn=document.getElementById('start');
+let snake,food,dir,nextDir,score,best=Number(localStorage.getItem('snakeBest')||0),running=false,loop=null;
+bestEl.textContent=best;
+function reset(){snake=[{x:8,y:10},{x:7,y:10},{x:6,y:10}];dir={x:1,y:0};nextDir={x:1,y:0};score=0;scoreEl.textContent=0;placeFood();draw();}
+function placeFood(){do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}while(snake.some(p=>p.x===food.x&&p.y===food.y));}
+function draw(){
+ ctx.fillStyle='#020603';ctx.fillRect(0,0,480,480);
+ ctx.strokeStyle='#102817';ctx.lineWidth=1;
+ for(let i=0;i<=N;i++){ctx.beginPath();ctx.moveTo(i*C,0);ctx.lineTo(i*C,480);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*C);ctx.lineTo(480,i*C);ctx.stroke();}
+ ctx.fillStyle='#ff4655';ctx.beginPath();ctx.arc(food.x*C+12,food.y*C+12,9,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#8bff9c';ctx.fillRect(food.x*C+11,food.y*C+1,3,7);
+ snake.forEach((p,i)=>{ctx.fillStyle=i===0?'#b7ff76':'#39e75f';ctx.beginPath();ctx.roundRect(p.x*C+2,p.y*C+2,C-4,C-4,6);ctx.fill();});
+ const h=snake[0];ctx.fillStyle='#06200c';let ex=h.x*C+(dir.x===1?17:dir.x===-1?5:8),ey=h.y*C+(dir.y===1?17:dir.y===-1?5:8);
+ if(dir.x!==0){ctx.fillRect(ex-2,ey-5,3,3);ctx.fillRect(ex-2,ey+3,3,3)}else{ctx.fillRect(ex-5,ey-2,3,3);ctx.fillRect(ex+3,ey-2,3,3)}
+}
+function setDirection(d){const dirs={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};const v=dirs[d];if(!v||v.x===-dir.x&&v.y===-dir.y)return;nextDir=v;}
+function tick(){
+ dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+ const eating=head.x===food.x&&head.y===food.y;
+ if(head.x<0||head.x>=N||head.y<0||head.y>=N||snake.slice(0,eating?snake.length:snake.length-1).some(p=>p.x===head.x&&p.y===head.y)){endGame();return;}
+ snake.unshift(head);if(eating){score++;scoreEl.textContent=score;if(score>best){best=score;bestEl.textContent=best;localStorage.setItem('snakeBest',best)}placeFood()}else snake.pop();
+ draw();
+}
+function start(){reset();running=true;overlay.classList.add('hidden');startBtn.textContent='PLAY AGAIN';clearInterval(loop);loop=setInterval(tick,125);}
+function endGame(){running=false;clearInterval(loop);message.textContent='GAME OVER';submessage.textContent=`You scored ${score}. Best score: ${best}.`;overlay.classList.remove('hidden');}
+startBtn.addEventListener('click',start);
+document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('click',()=>setDirection(b.dataset.dir)));
+window.addEventListener('keydown',e=>{const map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(map[e.key]){e.preventDefault();setDirection(map[e.key]);}});
+let touchStart=null;
+canvas.addEventListener('touchstart',e=>{const t=e.changedTouches[0];touchStart={x:t.clientX,y:t.clientY}},{passive:true});
+canvas.addEventListener('touchend',e=>{if(!touchStart)return;const t=e.changedTouches[0],dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;if(Math.max(Math.abs(dx),Math.abs(dy))>18)setDirection(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));touchStart=null;},{passive:true});
+reset();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
